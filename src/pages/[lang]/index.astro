@@ -1,0 +1,163 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { CATEGORY_LABEL, LEVEL_LABEL, UI, isLang } from '../../lib/i18n';
+import { getAllLaws, getEntryByIdLang, isTranslationOutdated } from '../../lib/laws';
+
+export async function getStaticPaths() {
+  return [{ params: { lang: 'en' } }, { params: { lang: 'zh' } }];
+}
+
+const { lang: rawLang } = Astro.params;
+if (!rawLang || !isLang(rawLang)) throw new Error(`Invalid lang: ${rawLang}`);
+const lang = rawLang;
+const t = UI[lang];
+
+const all = await getAllLaws();
+const laws = all
+  .filter((e) => e.data.lang === lang)
+  .sort((a, b) => a.data.title.localeCompare(b.data.title));
+
+const LEVELS: Array<'Junior' | 'Mid' | 'Senior'> = ['Junior', 'Mid', 'Senior'];
+const CATEGORIES: Array<
+  | 'Architecture'
+  | 'Teams'
+  | 'Planning'
+  | 'Quality'
+  | 'Scale'
+  | 'Design'
+  | 'Decisions'
+> = ['Architecture', 'Teams', 'Planning', 'Quality', 'Scale', 'Design', 'Decisions'];
+---
+
+<BaseLayout lang={lang}>
+  <p class="statline">
+    <strong style="color: rgba(255,255,255,0.92)">{laws.length}</strong>
+    <span> laws</span>
+    <span style="opacity: 0.7"> · </span>
+    <span>{t.clickCard}</span>
+  </p>
+
+  <input
+    id="q"
+    class="search"
+    type="search"
+    placeholder={t.searchPlaceholder}
+    autocomplete="off"
+    spellcheck={false}
+  />
+
+  <div class="filters">
+    <div class="filter-row">
+      <span class="filter-label">{t.level}</span>
+      <div class="chip-row" id="levelChips">
+        <button class="chip active" data-level="__all__" type="button">{t.all}</button>
+        {LEVELS.map((lvl) => (
+          <button class="chip" data-level={lvl} type="button">{LEVEL_LABEL[lang][lvl]}</button>
+        ))}
+      </div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-label">{t.category}</span>
+      <div class="chip-row" id="categoryChips">
+        <button class="chip active" data-category="__all__" type="button">{t.all}</button>
+        {CATEGORIES.map((cat) => (
+          <button class="chip" data-category={cat} type="button">{CATEGORY_LABEL[lang][cat]}</button>
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <div class="pill" style="margin-bottom: 12px;">
+    <span id="visibleCount">{laws.length}</span>
+    <span style="opacity: 0.7;">/</span>
+    <span style="opacity: 0.7;">{laws.length}</span>
+  </div>
+
+  <div class="grid" id="lawGrid">
+    {laws.map((law) => {
+      const href = `/${lang}/laws/${law.data.id}/`;
+      const categories = law.data.categories.join(',');
+      const outdated = isTranslationOutdated(law);
+      const en = lang === 'zh' ? getEntryByIdLang(all, law.data.id, 'en') : undefined;
+      const isPlaceholder = lang === 'zh' && law.data.title.startsWith('（待翻译）');
+      const showTitle = isPlaceholder && en ? en.data.title : law.data.title;
+      const showSummary = isPlaceholder && en ? en.data.summary : law.data.summary;
+      const haystack = `${showTitle} ${showSummary}`.toLowerCase();
+      return (
+        <a
+          class={`card${outdated ? ' warning' : ''}`}
+          href={href}
+          data-level={law.data.level}
+          data-categories={categories}
+          data-haystack={haystack}
+        >
+          <div class="meta">
+            {law.data.categories.slice(0, 2).map((cat) => (
+              <span class="tag">{CATEGORY_LABEL[lang][cat]}</span>
+            ))}
+            <span class="tag">{LEVEL_LABEL[lang][law.data.level]}</span>
+            {outdated && <span class="tag">{t.translationOutdated}</span>}
+            {isPlaceholder && <span class="tag">{t.notTranslated}</span>}
+          </div>
+          <h2 class="title">{showTitle}</h2>
+          <p class="summary">{showSummary}</p>
+        </a>
+      );
+    })}
+  </div>
+
+  <script is:inline>
+    const q = document.getElementById('q');
+    const levelChips = document.getElementById('levelChips');
+    const categoryChips = document.getElementById('categoryChips');
+    const grid = document.getElementById('lawGrid');
+    const visibleCount = document.getElementById('visibleCount');
+
+    let levelValue = '__all__';
+    let categoryValue = '__all__';
+
+    function setActive(container, attr, value) {
+      for (const btn of container.querySelectorAll('button[' + attr + ']')) {
+        const v = btn.getAttribute(attr);
+        btn.classList.toggle('active', v === value);
+      }
+    }
+
+    function applyFilters() {
+      const query = (q.value || '').trim().toLowerCase();
+      let shown = 0;
+
+      for (const el of grid.querySelectorAll('a[data-level][data-categories][data-haystack]')) {
+        const matchesLevel = levelValue === '__all__' || el.dataset.level === levelValue;
+        const cats = (el.dataset.categories || '').split(',').filter(Boolean);
+        const matchesCategory = categoryValue === '__all__' || cats.includes(categoryValue);
+        const matchesQuery = !query || (el.dataset.haystack || '').includes(query);
+
+        const ok = matchesLevel && matchesCategory && matchesQuery;
+        el.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      }
+
+      visibleCount.textContent = String(shown);
+    }
+
+    levelChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-level]');
+      if (!btn) return;
+      levelValue = btn.getAttribute('data-level');
+      setActive(levelChips, 'data-level', levelValue);
+      applyFilters();
+    });
+
+    categoryChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-category]');
+      if (!btn) return;
+      categoryValue = btn.getAttribute('data-category');
+      setActive(categoryChips, 'data-category', categoryValue);
+      applyFilters();
+    });
+
+    q.addEventListener('input', applyFilters);
+    applyFilters();
+  </script>
+</BaseLayout>

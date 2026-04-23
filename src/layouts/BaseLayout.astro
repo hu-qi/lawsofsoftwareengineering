@@ -1,0 +1,46 @@
+---
+import type { Lang } from '../lib/i18n';
+import { UI } from '../lib/i18n';
+
+export interface Props {
+  lang: Lang;
+  title?: string;
+}
+
+const { lang, title } = Astro.props;
+const t = UI[lang];
+const pageTitle = title ? `${title} · ${t.siteTitle}` : t.siteTitle;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{pageTitle}</title>
+  </head>
+  <body>
+    <div class="container">
+      <div class="topbar">
+        <div class="brand">
+          <h1><a href={`/${lang}/`}>{t.siteTitle}</a></h1>
+          <p>{t.subtitle}</p>
+        </div>
+        <div class="pill">
+          <a href="/en/">EN</a>
+          <span>·</span>
+          <a href="/zh/">ZH</a>
+        </div>
+      </div>
+      <slot />
+    </div>
+  </body>
+</html>
+
+<style>
+  @import '../styles/global.css';
+</style>
+

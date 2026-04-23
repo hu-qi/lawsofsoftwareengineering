@@ -1,0 +1,123 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { CATEGORY_LABEL, LEVEL_LABEL, UI, isLang } from '../../../lib/i18n';
+import { render } from 'astro:content';
+import { getAllLaws, getEntryByIdLang, getRelatedLaws, groupById, isTranslationOutdated, otherLang } from '../../../lib/laws';
+
+export async function getStaticPaths() {
+  const all = await getAllLaws();
+  return all.map((e) => ({
+    params: { lang: e.data.lang, id: e.data.id },
+  }));
+}
+
+const { lang: rawLang, id } = Astro.params;
+if (!rawLang || !isLang(rawLang)) throw new Error(`Invalid lang: ${rawLang}`);
+if (!id) throw new Error('Missing id');
+const lang = rawLang;
+const t = UI[lang];
+
+const all = await getAllLaws();
+const entry = getEntryByIdLang(all, id, lang);
+if (!entry) throw new Error(`Law not found: ${id} (${lang})`);
+
+const grouped = groupById(all);
+const siblings = grouped.get(id) ?? [];
+const alt = siblings.find((e) => e.data.lang === otherLang(lang));
+const related = getRelatedLaws({ all, current: entry, lang, limit: 4 });
+
+const isPlaceholder = lang === 'zh' && entry.data.title.startsWith('（待翻译）');
+const enOriginal = isPlaceholder ? getEntryByIdLang(all, id, 'en') : undefined;
+const effectiveEntry = enOriginal ?? entry;
+
+const { Content } = await render(effectiveEntry);
+const outdated = isTranslationOutdated(entry);
+---
+
+<BaseLayout lang={lang} title={entry.data.title}>
+  <nav class="breadcrumb" aria-label="breadcrumb">
+    <a href={`/${lang}/`}>{t.laws}</a>
+    <span style="opacity: 0.7">/</span>
+    <span>{entry.data.title}</span>
+  </nav>
+
+  <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin: 6px 0 14px;">
+    <a class="pill" href={`/${lang}/`}>← {t.back}</a>
+    {alt && (
+      <a class="pill" href={`/${alt.data.lang}/laws/${alt.data.id}/`}>
+        {t.otherLanguage}: {alt.data.lang.toUpperCase()}
+      </a>
+    )}
+  </div>
+
+  {outdated && (
+    <div class="pill warning" style="margin-bottom: 12px;">
+      {t.translationOutdated}
+    </div>
+  )}
+
+  {isPlaceholder && enOriginal && (
+    <div class="pill" style="margin-bottom: 12px;">
+      {t.showingEnglish}
+    </div>
+  )}
+
+  <article class="law-article">
+    <div class="meta" style="margin-bottom: 10px;">
+      {effectiveEntry.data.categories.map((c) => (
+        <span class="tag">{CATEGORY_LABEL[lang][c]}</span>
+      ))}
+      <span class="tag">{LEVEL_LABEL[lang][effectiveEntry.data.level]}</span>
+    </div>
+
+    <h1>{isPlaceholder && enOriginal ? enOriginal.data.title : entry.data.title}</h1>
+    <p class="lead">{isPlaceholder && enOriginal ? enOriginal.data.summary : entry.data.summary}</p>
+
+    <hr />
+
+    <Content />
+
+    <hr />
+
+    <div class="meta" style="justify-content: space-between;">
+      <div class="meta">
+        {effectiveEntry.data.sourceUrl && (
+          <span class="tag">
+            {t.source}:{' '}
+            <a href={effectiveEntry.data.sourceUrl} target="_blank" rel="noreferrer">link</a>
+          </span>
+        )}
+        {effectiveEntry.data.license && <span class="tag">{t.license}: {effectiveEntry.data.license}</span>}
+      </div>
+      {effectiveEntry.data.sourceUpdatedAt && (
+        <span class="tag">
+          {t.lastUpdated}: {effectiveEntry.data.sourceUpdatedAt.toISOString().slice(0, 10)}
+        </span>
+      )}
+    </div>
+  </article>
+
+  {related.length > 0 && (
+    <>
+      <h2 class="section-title">{t.relatedLaws}</h2>
+      <div class="grid">
+        {related.map((law) => {
+          const href = `/${lang}/laws/${law.data.id}/`;
+          const outdated = isTranslationOutdated(law);
+          return (
+            <a class={`card${outdated ? ' warning' : ''}`} href={href}>
+              <div class="meta">
+                {law.data.categories.slice(0, 2).map((cat) => (
+                  <span class="tag">{CATEGORY_LABEL[lang][cat]}</span>
+                ))}
+                <span class="tag">{LEVEL_LABEL[lang][law.data.level]}</span>
+              </div>
+              <h3 class="title">{law.data.title}</h3>
+              <p class="summary">{law.data.summary}</p>
+            </a>
+          );
+        })}
+      </div>
+    </>
+  )}
+</BaseLayout>
