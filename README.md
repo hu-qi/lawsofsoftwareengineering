@@ -15,6 +15,33 @@ npm run dev
 - `/en/` 英文
 - `/zh/` 中文
 
+## 部署
+
+### GitHub Pages（项目页）
+
+仓库：`https://github.com/hu-qi/lawsofsoftwareengineering`
+
+部署后地址：
+`https://hu-qi.github.io/lawsofsoftwareengineering/`
+
+已内置 GitHub Actions 工作流：`.github/workflows/deploy-pages.yml`
+
+你需要在仓库设置里打开 Pages：
+1. Repo → **Settings** → **Pages**
+2. Build and deployment → **Source** 选择 **GitHub Actions**
+3. 之后每次 push `main` 会自动部署
+
+> 说明：Astro 的 `base` 会在 GitHub Actions 环境下自动设置为 `/lawsofsoftwareengineering`（见 `astro.config.mjs`），以适配项目页路径。
+
+### Vercel
+
+1. Vercel 新建项目，选择该仓库
+2. Framework 选 **Astro**
+3. Build Command: `npm run build`
+4. Output Directory: `dist`
+
+Vercel 环境下不会设置 `base`，站点默认跑在根路径 `/`。
+
 ## 添加/维护内容
 
 每条 law 用一个稳定 `id`，并在同一个目录下维护中英文两份文件：
